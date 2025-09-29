@@ -1,0 +1,118 @@
+# ==========================================
+# CONFIGURACIÓN DE LOGS - DISTRIBUCIÓN POR MICROSERVICIO
+# ==========================================
+
+# 1. GATEWAY - application.yaml
+logging:
+  level:
+    com.TaskFlow.apiGateway: INFO
+    org.springframework.cloud.gateway: DEBUG
+    org.springframework.security: DEBUG
+  pattern:
+    console: "[GATEWAY] %clr(%d{yyyy-MM-dd HH:mm:ss}){faint} %clr([%thread]){magenta} %clr(%-5level){cyan} %clr(%logger{36}){blue} - %msg%n"
+    file: "[GATEWAY] %d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+  file:
+    name: logs/api-gateway.log
+  logback:
+    rollingpolicy:
+      max-file-size: 10MB
+      max-history: 30
+
+# ==========================================
+# 2. AUTH-SERVICE - application.yaml
+logging:
+  level:
+    com.TaskFlow.authService: INFO
+    org.springframework.security: DEBUG
+  pattern:
+    console: "[AUTH-SERVICE] %clr(%d{yyyy-MM-dd HH:mm:ss}){faint} %clr([%thread]){magenta} %clr(%-5level){green} %clr(%logger{36}){blue} - %msg%n"
+    file: "[AUTH-SERVICE] %d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+  file:
+    name: logs/auth-service.log
+
+# ==========================================
+# 3. PRODUCT-SERVICE - application.yaml
+logging:
+  level:
+    com.TaskFlow.productService: INFO
+    org.springframework.web: DEBUG
+  pattern:
+    console: "[PRODUCT-SERVICE] %clr(%d{yyyy-MM-dd HH:mm:ss}){faint} %clr([%thread]){magenta} %clr(%-5level){yellow} %clr(%logger{36}){blue} - %msg%n"
+    file: "[PRODUCT-SERVICE] %d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+  file:
+    name: logs/product-service.log
+
+# ==========================================
+# 4. CATEGORY-SERVICE - application.yaml
+logging:
+  level:
+    com.TaskFlow.categoryService: INFO
+  pattern:
+    console: "[CATEGORY-SERVICE] %clr(%d{yyyy-MM-dd HH:mm:ss}){faint} %clr([%thread]){magenta} %clr(%-5level){red} %clr(%logger{36}){blue} - %msg%n"
+    file: "[CATEGORY-SERVICE] %d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+  file:
+    name: logs/category-service.log
+
+# ==========================================
+# CONFIGURACIÓN CENTRALIZADA OPCIONAL CON ELK Stack
+# ==========================================
+
+# Si quieres logs centralizados, agrega esto a TODOS los microservicios:
+logging:
+  config: classpath:logback-spring.xml
+
+# Y crear logback-spring.xml:
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    
+    <!-- Console Appender -->
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>[${spring.application.name}] ${CONSOLE_LOG_PATTERN}</pattern>
+        </encoder>
+    </appender>
+    
+    <!-- File Appender -->
+    <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>logs/${spring.application.name}.log</file>
+        <encoder>
+            <pattern>[${spring.application.name}] %d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n</pattern>
+        </encoder>
+        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+            <fileNamePattern>logs/${spring.application.name}.%d{yyyy-MM-dd}.%i.log</fileNamePattern>
+            <maxFileSize>10MB</maxFileSize>
+            <maxHistory>30</maxHistory>
+        </rollingPolicy>
+    </appender>
+    
+    <!-- Logstash Appender (para enviar a ELK Stack) -->
+    <appender name="LOGSTASH" class="net.logstash.logback.appender.LogstashTcpSocketAppender">
+        <destination>localhost:5000</destination>
+        <encoder class="net.logstash.logback.encoder.LoggingEventCompositeJsonEncoder">
+            <providers>
+                <timestamp/>
+                <version/>
+                <logLevel/>
+                <message/>
+                <mdc/>
+                <arguments/>
+                <pattern>
+                    <pattern>
+                        {
+                            "service": "${spring.application.name}",
+                            "trace": "%X{traceId:-}",
+                            "span": "%X{spanId:-}"
+                        }
+                    </pattern>
+                </pattern>
+            </providers>
+        </encoder>
+    </appender>
+    
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="FILE"/>
+        <appender-ref ref="LOGSTASH"/>
+    </root>
+</configuration>

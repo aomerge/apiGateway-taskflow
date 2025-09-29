@@ -1,0 +1,218 @@
+spring:
+  cloud:
+    gateway:
+      # Configuración de CORS
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOrigins: "*"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - DELETE
+              - PATCH
+              - OPTIONS
+            allowedHeaders: "*"
+            allowCredentials: false
+            maxAge: 3600
+      
+      # Configuración de timeouts HTTP
+      httpclient:
+        connect-timeout: 3000
+        response-timeout: 5s
+        pool:
+          type: elastic
+          max-idle-time: 15s
+          max-life-time: 60s
+
+# Configuración de Logging
+logging:
+  level:
+    org.springframework.cloud.gateway: DEBUG
+    reactor.netty.http.client: DEBUG
+    org.springframework.cloud.config: INFO
+    com.TaskFlow.apiGateway: DEBUG
+  pattern:
+    console: "%clr(%d{yyyy-MM-dd HH:mm:ss}){faint} %clr(${LOG_LEVEL_PATTERN:-%5p}) %clr([%15.15t]){faint} %clr(%-40.40logger{39}){cyan} %clr(:){faint} %m%n${LOG_EXCEPTION_CONVERSION_WORD:-%wEx}"
+
+# Configuración de Actuator para monitoreo
+management:
+  endpoints:
+    web:
+      exposure:
+        include:
+          - health
+          - info
+          - gateway
+          - routes
+          - filters
+          - refresh
+          - metrics
+  endpoint:
+    health:
+      show-details: always
+      show-components: always
+    gateway:
+      enabled: true
+  info:
+    env:
+      enabled: true
+    java:
+      enabled: true
+    os:
+      enabled: true
+  tracing:
+    sampling:
+      probability: 1.0
+  zipkin:
+    tracing:
+      endpoint: http://localhost:9411/api/v2/spans
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+      percentiles:
+        http.server.requests: 0.5, 0.95, 0.99
+      slo:
+        http.server.requests: 10ms, 50ms, 100ms, 200ms, 500ms
+
+# Configuración específica del perfil gateway
+---
+spring:
+  config:
+    activate:
+      on-profile: gateway
+  
+  # Configuración del perfil gateway
+  application:
+    name: api-gateway
+  
+  # Spring Cloud Config específico para gateway
+  cloud:
+    config:
+      enabled: true
+      fail-fast: false
+    gateway:
+      routes:
+        # Ruta para auth service
+        - id: auth-service
+          uri: lb://AUTH-TASKFLOW
+          predicates:
+            - Path=/api/auth/**
+          filters:
+            - StripPrefix=2
+            - name: CircuitBreaker
+              args:
+                name: auth-circuit-breaker
+                fallbackUri: forward:/fallback/auth
+        
+        # Ruta para category service  
+        - id: category-service
+          uri: lb://CATEGORY-TASKFLOW
+          predicates:
+            - Path=/api/categories/**
+          filters:
+            - StripPrefix=2
+            - name: CircuitBreaker
+              args:
+                name: category-circuit-breaker
+                fallbackUri: forward:/fallback/category
+            
+        # Ruta para product service
+        - id: product-service
+          uri: lb://PRODUCT-TASKFLOW
+          predicates:
+            - Path=/api/products/**
+          filters:
+            - StripPrefix=2
+            - name: CircuitBreaker
+              args:
+                name: product-circuit-breaker
+                fallbackUri: forward:/fallback/product
+
+        # Ruta para owner service
+        - id: owner-service
+          uri: lb://OWNER-TASKFLOW
+          predicates:
+            - Path=/api/owners/**
+          filters:
+            - StripPrefix=2
+
+        # Ruta para sales service
+        - id: sales-service
+          uri: lb://SALES-TASKFLOW
+          predicates:
+            - Path=/api/sales/**
+          filters:
+            - StripPrefix=2
+
+        # Ruta para shopping-cart service
+        - id: shopping-cart-service
+          uri: lb://SHOPPING-CART-TASKFLOW
+          predicates:
+            - Path=/api/cart/**
+          filters:
+            - StripPrefix=2
+
+        # Ruta para img-product service
+        - id: img-product-service
+          uri: lb://IMG-PRODUCT-TASKFLOW
+          predicates:
+            - Path=/api/images/**
+          filters:
+            - StripPrefix=2
+
+# Configuración del servidor para el perfil gateway
+server:
+  port: 8084
+
+# Configuración de Eureka ESPECÍFICA PARA GATEWAY
+eureka:
+  client:
+    # DIFERENTE: Gateway necesita descubrir servicios activamente
+    service-url:
+      defaultZone: http://localhost:8761/eureka
+    register-with-eureka: true
+    fetch-registry: true
+    # Configuración específica para Gateway
+    registry-fetch-interval-seconds: 5  # Actualiza más frecuente para descubrimiento
+    eureka-service-url-poll-interval-seconds: 60
+    instance-info-replication-interval-seconds: 10
+    initial-instance-info-replication-interval-seconds: 10
+    
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${server.port}
+    # Gateway necesita health checks más frecuentes
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+    # Metadata específica del Gateway
+    metadata-map:
+      type: api-gateway
+      version: 1.0.0
+      zone: primary
+      cluster: taskflow-gateway
+
+# Configuración específica de Spring Cloud Gateway con Eureka
+spring:
+  cloud:
+    gateway:
+      # CLAVE: Descubrimiento automático de servicios
+      discovery:
+        locator:
+          enabled: true
+          lower-case-service-id: true
+          # Filtros automáticos para servicios descubiertos
+          filters:
+            - name: StripPrefix
+              args:
+                parts: 1
+          # Predicados personalizados
+          predicates:
+            - name: Path
+              args:
+                pattern: "'/api/'+serviceId.toLowerCase()+'/**'"
